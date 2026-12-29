@@ -116,14 +116,17 @@ async function loadTrends() {
         if (record.unit) title.append(element('span', record.unit));
         const canvas = element('canvas');
         canvas.setAttribute('role', 'img');
-        canvas.setAttribute('aria-label', record.name + ' by collection date. ' +
-            [...record.points].reverse().map(describePoint).join('; '));
+        canvas.setAttribute('aria-label', record.name + ' with collection dates on the horizontal axis. ' +
+            record.points.map(describePoint).join('; '));
         const reading = element('p', describePoint(record.points[0]), 'trend-reading');
         reading.setAttribute('aria-hidden', 'true');
-        card.append(title, canvas, reading);
+        const plot = element('div', undefined, 'trend-plot');
+        plot.append(canvas);
+        card.append(title, plot, reading);
         charts.append(card);
 
         const points = [...record.points].reverse();
+        canvas.style.minWidth = (100 + 25 * points.length) + 'px';
         let positions = [];
         redraw.set(canvas, () => { positions = drawChart(canvas, points); });
         observer.observe(canvas);
@@ -154,6 +157,7 @@ function drawChart(canvas, points) {
     canvas.height = Math.round(height * dpr);
     ctx.scale(dpr, dpr);
     ctx.font = '12px Arial';
+
     const values = points.flatMap(({ result }) => result.number === null ? [] : [result.number]);
     const categories = [...new Set(points.flatMap(({ result }) => result.number === null ? [result.value] : []))].sort();
     const low = Math.min(...values);
@@ -162,40 +166,61 @@ function drawChart(canvas, points) {
     const min = low - padding;
     const max = high + padding;
     const numberFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5 });
-    const grid = [];
-    const chartBottom = height - 32;
-    const numericBottom = categories.length ? Math.round(height * .61) : chartBottom;
+    const ticks = values.length ? [min, min + (max - min) / 3, max - (max - min) / 3, max] : [];
+    const dateLabels = points.map(point => formatDate(point.date));
+    const dateWidth = Math.max(...dateLabels.map(label => ctx.measureText(label).width));
+    const labelWidth = Math.min(width * .36, Math.max(...[
+        ...ticks.map(value => numberFormat.format(value)), ...categories
+    ].map(label => ctx.measureText(label).width)));
+    const startX = Math.max(labelWidth + 13, dateWidth / 2 + 3);
+    const endX = width - dateWidth / 2 - 5;
+    const spacing = (endX - startX) / Math.max(1, points.length - 1);
+    const angled = points.length > 1 && spacing < dateWidth + 10;
+    const chartBottom = height - (angled ? Math.ceil(dateWidth * .92) + 22 : 35);
+    const numericBottom = categories.length ? Math.round(chartBottom * .67) : chartBottom;
     const numericY = value => 14 + (max - value) / (max - min) * (numericBottom - 14);
-    if (values.length) {
-        for (const value of [min, min + (max - min) / 3, max - (max - min) / 3, max])
-            grid.push({ y: numericY(value), label: numberFormat.format(value) });
-    }
-    const categoryStart = values.length ? numericBottom + 21 : 14;
+    const categoryStart = values.length ? numericBottom + 15 : 14;
     const categoryY = value => categories.length === 1
         ? (categoryStart + chartBottom) / 2
         : categoryStart + categories.indexOf(value) / (categories.length - 1) * (chartBottom - categoryStart);
-    for (const value of categories) grid.push({ y: categoryY(value), label: value });
-    const labelWidth = Math.min(width * .36, Math.max(...grid.map(item => ctx.measureText(item.label).width)));
-    const startX = labelWidth + 13;
-    const endX = width - 20;
-    const startDate = Date.parse(points[0].date);
-    const endDate = Date.parse(points.at(-1).date);
-    const x = (date) => endDate === startDate ? (startX + endX) / 2
-        : startX + (Date.parse(date) - startDate) / (endDate - startDate) * (endX - startX);
-    ctx.strokeStyle = '#354448';
-    ctx.fillStyle = '#a4b1b0';
-    for (const { y: lineY, label } of grid) {
-        ctx.beginPath();
-        ctx.moveTo(startX, lineY);
-        ctx.lineTo(endX, lineY);
-        ctx.stroke();
-        ctx.fillText(label, 0, lineY + 4, labelWidth);
-    }
-    const positions = points.map(point => ({
+    const grid = [
+        ...ticks.map(value => ({ y: numericY(value), label: numberFormat.format(value) })),
+        ...categories.map(value => ({ y: categoryY(value), label: value }))
+    ];
+    const positions = points.map((point, index) => ({
         point,
-        x: x(point.date),
+        x: points.length === 1 ? (startX + endX) / 2 : startX + index * spacing,
         y: point.result.number === null ? categoryY(point.result.value) : numericY(point.result.number)
     }));
+
+    ctx.strokeStyle = '#354448';
+    ctx.fillStyle = '#a4b1b0';
+    for (const { y, label } of grid) {
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+        ctx.fillText(label, 0, y + 4, labelWidth);
+    }
+
+    for (const [index, marker] of positions.entries()) {
+        ctx.beginPath();
+        ctx.moveTo(marker.x, chartBottom);
+        ctx.lineTo(marker.x, chartBottom + 4);
+        ctx.stroke();
+        ctx.save();
+        if (angled) {
+            ctx.translate(marker.x, chartBottom + 11);
+            ctx.rotate(Math.PI * .36);
+            ctx.textBaseline = 'middle';
+            ctx.fillText(dateLabels[index], 0, 0);
+        } else {
+            ctx.textAlign = 'center';
+            ctx.fillText(dateLabels[index], marker.x, chartBottom + 20);
+        }
+        ctx.restore();
+    }
+
     ctx.strokeStyle = '#20cee2';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -208,31 +233,17 @@ function drawChart(canvas, points) {
         previousExact = exact;
     }
     ctx.stroke();
-    for (const { point, x: pointX, y: pointY } of positions) {
+    ctx.textAlign = 'center';
+    for (const { point, x, y } of positions) {
         ctx.beginPath();
         ctx.fillStyle = point.result.flag ? '#ffd341' : '#20cee2';
         if (point.result.comparator) {
             ctx.font = 'bold 15px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(point.result.comparator, pointX, pointY + 5);
+            ctx.fillText(point.result.comparator, x, y + 5);
         } else {
-            ctx.arc(pointX, pointY, 4, 0, 2 * Math.PI);
+            ctx.arc(x, y, 4, 0, 2 * Math.PI);
             ctx.fill();
         }
-    }
-    ctx.font = '12px Arial';
-    ctx.fillStyle = '#a4b1b0';
-    ctx.textAlign = 'center';
-    const labels = [...new Set([points[0].date, ...(width > 530 ? [points[Math.floor(points.length / 2)].date] : []),
-        points.at(-1).date])];
-    let previousEdge = -Infinity;
-    for (const date of labels) {
-        const label = formatDate(date);
-        const halfWidth = ctx.measureText(label).width / 2;
-        const center = Math.min(width - halfWidth, Math.max(halfWidth, x(date)));
-        if (center - halfWidth <= previousEdge + 7) continue;
-        ctx.fillText(label, center, height - 10);
-        previousEdge = center + halfWidth;
     }
     return positions;
 }

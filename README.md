@@ -8,7 +8,7 @@ From this workspace, copy the owner password to your clipboard with PowerShell a
 .\deploy\Copy-WorkspacePassword.ps1
 ~~~
 
-Use **Import a Quest report** to upload a text-based Quest Diagnostics patient-results PDF up to 10 MB and 40 pages. **Reports** shows measurements, printed units and reference ranges, Quest flags, and source page numbers. **Trends** stacks graphs for all tests on a separate page. Select a test in a report to jump to its graph. Each graph groups matching test names and units. Compare the extracted rows with the original report when reviewing results.
+Use **Import a Quest report** to upload a text-based Quest Diagnostics patient-results PDF up to 10 MB and 40 pages. **Reports** shows measurements, printed units and reference ranges, Quest flags, and source page numbers. **Trends** stacks graphs for all tests on a separate page. Select a test in a report to jump to its graph. Each graph groups matching test names and units and labels every measurement's collection date on the horizontal axis. Compare the extracted rows with the original report when reviewing results.
 
 The application serves a single patient workspace. It processes uploaded PDFs in memory and persists extracted results and report dates in the dedicated Jarvis MySQL schema. It uses a document digest to detect repeat uploads and a keyed patient fingerprint to keep reports for different patients from mixing. The source folder, original PDFs, patient names, dates of birth, and raw patient IDs are outside the repository, build context, and published application.
 
