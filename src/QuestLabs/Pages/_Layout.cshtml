@@ -17,8 +17,8 @@
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <nav aria-label="Main navigation">
-                    <a href="#reports">Reports</a>
-                    <a href="#trends">Trends</a>
+                    <a href="/#reports" aria-current="@(Context.Request.Path == "/" ? "page" : null)">Reports</a>
+                    <a href="/Trends" aria-current="@(Context.Request.Path == "/Trends" ? "page" : null)">Trends</a>
                 </nav>
                 <form action="/session/logout" method="post">
                     @Html.AntiForgeryToken()

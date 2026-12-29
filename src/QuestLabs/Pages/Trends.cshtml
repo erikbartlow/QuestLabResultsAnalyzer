@@ -1,0 +1,12 @@
+@page
+@{
+    ViewData["Title"] = "Trends";
+}
+<main id="main" class="shell dashboard">
+    <h1 class="trends-title">Trends</h1>
+    <div id="trend-state" class="panel empty-state" role="status">Loading trends…</div>
+    <div id="trend-charts" class="trend-charts"></div>
+</main>
+@section Scripts {
+    <script src="/site.js" defer></script>
+}

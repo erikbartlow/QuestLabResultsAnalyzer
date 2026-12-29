@@ -56,29 +56,7 @@
         </div>
     </section>
 
-    <section id="trends" class="workspace-section" aria-labelledby="trends-title">
-        <div class="section-heading">
-            <div><h2 id="trends-title">Trends</h2><p>Compare a test across collection dates using the same unit.</p></div>
-        </div>
-        <div id="trend-state" class="panel empty-state">Trends appear after you import a report.</div>
-        <div id="trend-content" class="panel" hidden>
-            <div class="trend-controls">
-                <label>Test<select id="trend-select"></select></label>
-                <p id="trend-summary"></p>
-            </div>
-            <div class="chart-wrap">
-                <canvas id="trend-chart" role="img" aria-label="Numeric results by collection date. The table below lists every result." hidden></canvas>
-                <p id="chart-note"></p>
-            </div>
-            <div class="table-scroll">
-                <table class="results-table">
-                    <thead><tr><th scope="col">Collected</th><th scope="col">Result</th><th scope="col">Reference range</th><th scope="col">Quest flag</th></tr></thead>
-                    <tbody id="trend-body"></tbody>
-                </table>
-            </div>
-        </div>
-        <p class="workspace-note">Quest flags and reference ranges come from each report. Use the original report and your clinician’s guidance for interpretation.</p>
-    </section>
+    <p class="workspace-note">Quest flags and reference ranges come from each report. Use the original report and your clinician’s guidance for interpretation.</p>
 </main>
 @section Scripts {
     <script src="/site.js" defer></script>
