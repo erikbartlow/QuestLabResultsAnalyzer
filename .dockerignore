@@ -1,0 +1,8 @@
+**
+!src/
+!src/QuestLabs/
+!src/QuestLabs/**
+**/bin/
+**/obj/
+**/*.pdf
+**/appsettings.Local.json

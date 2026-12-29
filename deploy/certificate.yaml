@@ -1,0 +1,32 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: quest-labs-letsencrypt
+  namespace: quest-labs
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: quest-labs-acme-account
+    solvers:
+      - selector:
+          dnsNames: [mylabresults.codedthought.info]
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: quest-labs-dns
+              key: api-token
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: quest-labs
+  namespace: quest-labs
+spec:
+  secretName: quest-labs-tls
+  privateKey:
+    rotationPolicy: Always
+  dnsNames:
+    - mylabresults.codedthought.info
+  issuerRef:
+    name: quest-labs-letsencrypt

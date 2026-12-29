@@ -1,0 +1,85 @@
+@page
+@{
+    ViewData["Title"] = "Quest Lab Results";
+}
+<main id="main" class="shell dashboard">
+    <section class="intro-grid" aria-labelledby="dashboard-title">
+        <div class="intro-copy">
+            <p class="eyebrow">Private lab workspace</p>
+            <h1 id="dashboard-title">Quest Lab <em>Results</em></h1>
+            <p>Review your reports, find results flagged by Quest, and compare measurements across collection dates.</p>
+        </div>
+        <section class="panel upload-panel" aria-labelledby="upload-title">
+            <div class="upload-heading">
+                <span class="upload-icon" aria-hidden="true">↑</span>
+                <div>
+                    <h2 id="upload-title">Import a Quest report</h2>
+                    <p>Choose a text-based PDF up to 10 MB.</p>
+                </div>
+            </div>
+            <form id="upload-form">
+                @Html.AntiForgeryToken()
+                <label for="upload-file" class="file-zone" id="drop-zone">
+                    <span id="file-name">Choose PDF or drop it here</span>
+                    <input id="upload-file" type="file" accept=".pdf,application/pdf" required>
+                </label>
+                <button class="button primary" type="submit" id="upload-button">Import report <span aria-hidden="true">→</span></button>
+            </form>
+            <p id="upload-status" class="upload-status" role="status"></p>
+        </section>
+    </section>
+
+    <section aria-label="Workspace summary" class="summary-grid">
+        <article class="metric panel"><h2>Reports imported</h2><p id="report-count">—</p></article>
+        <article class="metric panel"><h2>Latest collection</h2><p id="latest-date">—</p></article>
+        <article class="metric panel"><h2>Flagged in latest report</h2><p id="latest-flags" class="flag-stat">—</p></article>
+    </section>
+
+    <section id="reports" class="workspace-section" aria-labelledby="reports-title">
+        <div class="section-heading">
+            <div><h2 id="reports-title">Reports</h2><p>Collected results and Quest’s printed reference ranges.</p></div>
+        </div>
+        <div id="reports-state" class="panel empty-state" role="status">Loading reports…</div>
+        <div id="reports-content" class="panel" hidden>
+            <div class="filters">
+                <label>Collection date<select id="report-select"></select></label>
+                <label>Find a test<input id="result-search" type="search" placeholder="Search by test or panel"></label>
+                <label class="check-option"><input id="flagged-only" type="checkbox"> Quest flags only</label>
+            </div>
+            <div class="table-meta"><p id="report-meta"></p><p id="filter-count" role="status"></p></div>
+            <div class="table-scroll">
+                <table class="results-table">
+                    <thead><tr><th scope="col">Test / panel</th><th scope="col">Result</th><th scope="col">Reference range</th><th scope="col">Quest flag</th><th scope="col">PDF page</th></tr></thead>
+                    <tbody id="results-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section id="trends" class="workspace-section" aria-labelledby="trends-title">
+        <div class="section-heading">
+            <div><h2 id="trends-title">Trends</h2><p>Compare a test across collection dates using the same unit.</p></div>
+        </div>
+        <div id="trend-state" class="panel empty-state">Trends appear after you import a report.</div>
+        <div id="trend-content" class="panel" hidden>
+            <div class="trend-controls">
+                <label>Test<select id="trend-select"></select></label>
+                <p id="trend-summary"></p>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="trend-chart" role="img" aria-label="Numeric results by collection date. The table below lists every result." hidden></canvas>
+                <p id="chart-note"></p>
+            </div>
+            <div class="table-scroll">
+                <table class="results-table">
+                    <thead><tr><th scope="col">Collected</th><th scope="col">Result</th><th scope="col">Reference range</th><th scope="col">Quest flag</th></tr></thead>
+                    <tbody id="trend-body"></tbody>
+                </table>
+            </div>
+        </div>
+        <p class="workspace-note">Quest flags and reference ranges come from each report. Use the original report and your clinician’s guidance for interpretation.</p>
+    </section>
+</main>
+@section Scripts {
+    <script src="/site.js" defer></script>
+}

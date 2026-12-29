@@ -1,0 +1,122 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: quest-labs-keys
+  namespace: quest-labs
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 64Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quest-labs
+  namespace: quest-labs
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: quest-labs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: quest-labs
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: jarvis
+      tolerations:
+        - key: workload
+          operator: Equal
+          value: argo
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: localhost/quest-labs:deployment
+          imagePullPolicy: Never
+          env:
+            - name: KeyDirectory
+              value: /keys
+          envFrom:
+            - secretRef:
+                name: quest-labs-config
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            initialDelaySeconds: 5
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            initialDelaySeconds: 3
+      volumes:
+        - name: keys
+          persistentVolumeClaim:
+            claimName: quest-labs-keys
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: quest-labs
+  namespace: quest-labs
+spec:
+  selector:
+    app.kubernetes.io/name: quest-labs
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: quest-labs
+  namespace: quest-labs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: quest-labs
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.0.157/32
+      ports:
+        - {protocol: TCP, port: 3306}

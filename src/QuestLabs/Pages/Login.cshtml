@@ -1,0 +1,25 @@
+@page
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@{
+    ViewData["Title"] = "Sign in";
+}
+<main id="main" class="shell login-main">
+    <section aria-labelledby="login-title" class="login-intro">
+        <p class="eyebrow">Private lab workspace</p>
+        <h1 id="login-title">Quest Lab <em>Results</em></h1>
+        <p>Review your Quest reports and see how your results change over time.</p>
+    </section>
+    <section class="panel login-panel" aria-labelledby="password-heading">
+        <h2 id="password-heading">Sign in</h2>
+        <form action="/session/login" method="post">
+            @Html.AntiForgeryToken()
+            <label for="password">Workspace password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+            @if (Request.Query["invalid"] == "true")
+            {
+                <p class="error-text" role="alert">The workspace password was incorrect.</p>
+            }
+            <button class="button primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        </form>
+    </section>
+</main>

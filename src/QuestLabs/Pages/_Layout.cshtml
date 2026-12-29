@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · CodedThought</title>
+    <link rel="icon" href="/codedthought-logo.png" type="image/png">
+    <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="brand" href="/" aria-label="Quest Lab Results home">
+                <img src="/codedthought-logo.png" width="106" height="56" alt="CodedThought">
+            </a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <nav aria-label="Main navigation">
+                    <a href="#reports">Reports</a>
+                    <a href="#trends">Trends</a>
+                </nav>
+                <form action="/session/logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="button quiet">Sign out</button>
+                </form>
+            }
+        </div>
+    </header>
+    @RenderBody()
+    <footer class="site-footer">
+        <div class="shell footer-inner">
+            <a class="footer-brand" href="https://codedthought.info">CodedThought<span>✦</span></a>
+            <span>Quest Lab Results</span>
+        </div>
+    </footer>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

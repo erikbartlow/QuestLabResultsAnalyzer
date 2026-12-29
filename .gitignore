@@ -1,0 +1,12 @@
+QuestLabResults/
+*.pdf
+**/bin/
+**/obj/
+.vs/
+.env*
+appsettings.Local.json
+*.user
+*.log
+*.pfx
+*.pem
+*.key
