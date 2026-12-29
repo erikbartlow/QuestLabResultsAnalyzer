@@ -49,15 +49,22 @@ spec:
           env:
             - name: KeyDirectory
               value: /keys
+            - name: Lan__CertificateDirectory
+              value: /tls
           envFrom:
             - secretRef:
                 name: quest-labs-config
           ports:
             - name: http
               containerPort: 8080
+            - name: https
+              containerPort: 8443
           volumeMounts:
             - name: keys
               mountPath: /keys
+            - name: tls
+              mountPath: /tls
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -80,6 +87,9 @@ spec:
         - name: keys
           persistentVolumeClaim:
             claimName: quest-labs-keys
+        - name: tls
+          secret:
+            secretName: quest-labs-tls
 ---
 apiVersion: v1
 kind: Service
@@ -87,12 +97,14 @@ metadata:
   name: quest-labs
   namespace: quest-labs
 spec:
+  externalIPs: [192.168.0.153]
+  externalTrafficPolicy: Local
   selector:
     app.kubernetes.io/name: quest-labs
   ports:
-    - name: http
-      port: 80
-      targetPort: http
+    - name: https
+      port: 443
+      targetPort: https
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -106,17 +118,16 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: traefik
+        - ipBlock:
+            cidr: 192.168.0.0/24
+            except: [192.168.0.1/32]
       ports:
-        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8443}
   egress:
     - to:
         - ipBlock:
             cidr: 192.168.0.157/32
+        - ipBlock:
+            cidr: 172.20.0.0/16
       ports:
         - {protocol: TCP, port: 3306}

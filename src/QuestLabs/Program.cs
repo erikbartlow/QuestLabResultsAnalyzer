@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Security;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,6 +9,9 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
+using HttpProtocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols;
+using MySqlConnector;
 using QuestLabs;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +24,29 @@ if (string.IsNullOrWhiteSpace(password) || password.Length < 24 ||
     throw new InvalidOperationException("Configure Owner:Password (24+ characters), Owner:PatientKey (32+ characters) and ConnectionStrings:QuestLabs.");
 
 var passwordDigest = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = QuestPdfReader.MaxBytes);
+var certificateDirectory = builder.Configuration["Lan:CertificateDirectory"];
+var allowedLan = IPNetwork.Parse(builder.Configuration["Lan:Subnet"] ?? "192.168.0.0/24");
+var router = IPAddress.Parse(builder.Configuration["Lan:Router"] ?? "192.168.0.1");
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = QuestPdfReader.MaxBytes;
+    if (certificateDirectory is { Length: > 0 })
+    {
+        var certificates = new LanCertificate(certificateDirectory);
+        options.ListenAnyIP(8080);
+        options.ListenAnyIP(8443, endpoint =>
+        {
+            endpoint.Protocols = HttpProtocols.Http1;
+            endpoint.UseHttps(new TlsHandshakeCallbackOptions
+            {
+                OnConnection = _ => ValueTask.FromResult(new SslServerAuthenticationOptions
+                {
+                    ServerCertificateContext = certificates.Current()
+                })
+            });
+        });
+    }
+});
 builder.Services.AddSingleton(new LabStore(connectionString));
 builder.Services.AddSingleton(new QuestPdfReader(Encoding.UTF8.GetBytes(patientKey)));
 builder.Services.AddRazorPages();
@@ -72,6 +99,17 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
+    if (certificateDirectory is { Length: > 0 } && !context.Request.Path.StartsWithSegments("/health"))
+    {
+        var remote = context.Connection.RemoteIpAddress;
+        if (remote?.IsIPv4MappedToIPv6 == true)
+            remote = remote.MapToIPv4();
+        if (!context.Request.IsHttps || remote is null || !allowedLan.Contains(remote) || remote.Equals(router))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
     context.Response.Headers.CacheControl = "no-store";
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -88,7 +126,9 @@ app.Use(async (context, next) =>
     catch (Exception ex)
     {
         // Provider and PDF exceptions can contain credentials or report content.
-        app.Logger.LogError("Request failed ({ExceptionType}).", ex.GetType().Name);
+        var databaseException = ex as MySqlException ?? ex.InnerException as MySqlException;
+        app.Logger.LogError("Request failed ({ExceptionType}, database status {DatabaseStatus}).",
+            ex.GetType().Name, databaseException?.Number);
         if (context.Response.HasStarted)
         {
             context.Abort();
