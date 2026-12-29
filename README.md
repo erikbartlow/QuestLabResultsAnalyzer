@@ -10,6 +10,8 @@ From this workspace, copy the owner password to your clipboard with PowerShell a
 
 Use **Import a Quest report** to upload a text-based Quest Diagnostics patient-results PDF up to 10 MB and 40 pages. **Reports** shows measurements, printed units and reference ranges, Quest flags, and source page numbers. **Trends** stacks graphs for all tests on a separate page. Select a test in a report to jump to its graph. Each graph groups matching test names and units and labels every measurement's collection date on the horizontal axis. Hover over or tap a point for its result, Quest flag and range, previous comparable result, and other results in its panel. With a point focused, use the arrow keys to move between points. Compare the extracted rows with the original report when reviewing results.
 
+On **Trends**, shading shows the numeric reference range Quest printed for each measurement. When a report provides no numeric limits, that date has no shading. Use the info icon on a graph to open a panel or test summary with its Quest Diagnostics source.
+
 The application serves a single patient workspace. It processes uploaded PDFs in memory and persists extracted results and report dates in the dedicated Jarvis MySQL schema. It uses a document digest to detect repeat uploads and a keyed patient fingerprint to keep reports for different patients from mixing. The source folder, original PDFs, patient names, dates of birth, and raw patient IDs are outside the repository, build context, and published application.
 
 ## Operations

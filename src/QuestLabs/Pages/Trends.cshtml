@@ -5,8 +5,19 @@
 <main id="main" class="shell dashboard">
     <h1 class="trends-title">Trends</h1>
     <div id="trend-state" class="panel empty-state" role="status">Loading trends…</div>
+    <p id="range-legend" class="range-legend" hidden>
+        <span aria-hidden="true"></span> Shaded areas show Quest’s printed numeric reference ranges.
+    </p>
     <div id="trend-charts" class="trend-charts"></div>
+    <dialog id="panel-info" class="panel panel-info" aria-labelledby="panel-info-heading">
+        <form method="dialog">
+            <button class="button quiet" autofocus>Close</button>
+        </form>
+        <h2 id="panel-info-heading">About this test</h2>
+        <div id="panel-info-details"></div>
+    </dialog>
 </main>
 @section Scripts {
+    <script src="/quest-panels.js" defer></script>
     <script src="/site.js" defer></script>
 }

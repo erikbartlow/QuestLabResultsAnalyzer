@@ -38,6 +38,22 @@ function testKey(result) {
     return JSON.stringify([name, unit]);
 }
 
+function readReferenceRange(text) {
+    const normalized = text.trim().replace(/([<>])\s*(?:or\s*)?=/gi, '$1=')
+        .replaceAll('≤', '<=').replaceAll('≥', '>=').replaceAll('−', '-');
+    const interval = /^(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)$/.exec(normalized);
+    if (interval) {
+        const min = Number(interval[1]);
+        const max = Number(interval[2]);
+        return Number.isFinite(min) && Number.isFinite(max) && min < max ? { min, max } : null;
+    }
+    const limit = /^(<=?|>=?)\s*(-?\d+(?:\.\d+)?)$/.exec(normalized);
+    if (!limit || !Number.isFinite(Number(limit[2]))) return null;
+    const [ , op, value ] = limit;
+    return op.startsWith('>') ? { min: Number(value), minExclusive: op === '>' }
+        : { max: Number(value), maxExclusive: op === '<' };
+}
+
 function buildSeries() {
     const series = new Map();
     for (const report of reports) {
@@ -46,7 +62,9 @@ function buildSeries() {
             if (!series.has(key)) {
                 series.set(key, { name: result.name, unit: result.unit, points: [] });
             }
-            series.get(key).points.push({ date: report.collected, result, report });
+            series.get(key).points.push({
+                date: report.collected, result, report, range: readReferenceRange(result.reference)
+            });
         }
     }
     return [...series.entries()].sort(([, a], [, b]) =>
@@ -260,6 +278,39 @@ function addChartPoints(surface, canvas, points, bindTooltip) {
     };
 }
 
+function addPanelInfo(heading, record) {
+    const button = element('button', 'ⓘ', 'trend-info');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Panel information for ' + record.name);
+    button.setAttribute('aria-haspopup', 'dialog');
+    const panels = new Map(record.points.map(({ result }) => [
+        result.panel.toUpperCase(), result.panel
+    ]));
+    button.addEventListener('click', () => {
+        const dialog = find('panel-info');
+        find('panel-info-heading').textContent = record.name;
+        const details = find('panel-info-details');
+        details.replaceChildren();
+        for (const [key, label] of panels) {
+            const known = Object.hasOwn(questPanels, key) ? questPanels[key] : null;
+            const [name, description, source] = known ?? [
+                label,
+                'Use the Quest Test Directory to look up the description for this report label.',
+                'https://testdirectory.questdiagnostics.com/test-detail'
+            ];
+            const section = element('section');
+            const link = element('a', 'View on Quest Diagnostics');
+            link.href = source;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            section.append(element('h3', name), element('p', description), link);
+            details.append(section);
+        }
+        dialog.showModal();
+    });
+    heading.append(button);
+}
+
 async function loadTrends() {
     if (!await fetchReports()) return;
     const state = find('trend-state');
@@ -269,6 +320,7 @@ async function loadTrends() {
         return;
     }
     const charts = find('trend-charts');
+    find('range-legend').hidden = !entries.some(([, record]) => record.points.some(point => point.range));
     const bindTooltip = createTrendTooltip();
     const redraw = new Map();
     const observer = new ResizeObserver(items => items.forEach(item => redraw.get(item.target)()));
@@ -278,17 +330,21 @@ async function loadTrends() {
         card.tabIndex = -1;
         const title = element('h2', record.name);
         if (record.unit) title.append(element('span', ' ' + record.unit));
+        const heading = element('div', undefined, 'trend-heading');
+        heading.append(title);
+        addPanelInfo(heading, record);
         const canvas = element('canvas');
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', record.name + ' with collection dates on the horizontal axis. ' +
-            record.points.map(describePoint).join('; '));
+            record.points.map(point => describePoint(point) +
+                (point.range ? ' · Reference range ' + point.result.reference : '')).join('; '));
         const reading = element('p', describePoint(record.points[0]), 'trend-reading');
         reading.setAttribute('aria-hidden', 'true');
         const plot = element('div', undefined, 'trend-plot');
         const surface = element('div', undefined, 'trend-surface');
         surface.append(canvas);
         plot.append(surface);
-        card.append(title, plot, reading);
+        card.append(heading, plot, reading);
         charts.append(card);
 
         const points = [...record.points].reverse();
@@ -319,7 +375,8 @@ function drawChart(canvas, points) {
     ctx.scale(dpr, dpr);
     ctx.font = '12px Arial';
 
-    const values = points.flatMap(({ result }) => result.number === null ? [] : [result.number]);
+    const values = points.flatMap(({ result, range }) =>
+        [result.number, range?.min, range?.max].filter(Number.isFinite));
     const categories = [...new Set(points.flatMap(({ result }) => result.number === null ? [result.value] : []))].sort();
     const low = Math.min(...values);
     const high = Math.max(...values);
@@ -353,6 +410,28 @@ function drawChart(canvas, points) {
         x: points.length === 1 ? (startX + endX) / 2 : startX + index * spacing,
         y: point.result.number === null ? categoryY(point.result.value) : numericY(point.result.number)
     }));
+
+    for (const [index, marker] of positions.entries()) {
+        const range = marker.point.range;
+        if (!range) continue;
+        const left = index === 0 ? startX : (positions[index - 1].x + marker.x) / 2;
+        const right = index === positions.length - 1 ? endX : (marker.x + positions[index + 1].x) / 2;
+        const top = numericY(range.max ?? max);
+        const bottom = numericY(range.min ?? min);
+        ctx.fillStyle = 'rgba(135, 210, 163, .23)';
+        ctx.fillRect(left, top, right - left, bottom - top);
+        ctx.save();
+        ctx.strokeStyle = '#79ad8a';
+        for (const [limit, y, exclusive] of [[range.max, top, range.maxExclusive], [range.min, bottom, range.minExclusive]]) {
+            if (limit === undefined) continue;
+            ctx.setLineDash(exclusive ? [3, 3] : []);
+            ctx.beginPath();
+            ctx.moveTo(left, y);
+            ctx.lineTo(right, y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
 
     ctx.strokeStyle = '#354448';
     ctx.fillStyle = '#a4b1b0';

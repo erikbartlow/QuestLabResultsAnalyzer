@@ -15,5 +15,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build src/QuestLabs/QuestLabs.csproj -c Release
-      - run: node --check src/QuestLabs/wwwroot/site.js
+      - run: |
+          node --check src/QuestLabs/wwwroot/site.js
+          node --check src/QuestLabs/wwwroot/quest-panels.js
       - run: docker build -t quest-labs:ci .
