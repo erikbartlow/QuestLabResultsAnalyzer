@@ -16,7 +16,7 @@ The application serves a single patient workspace. It processes uploaded PDFs in
 
 - **Hosting** runs on Jarvis's ARM64 node in the Chorli K3s cluster in the `quest-labs` namespace. The HTTPS service uses Jarvis's private LAN address, preserves the connecting IP, and restricts access to the local subnet. Cert-manager renews the Let's Encrypt certificate using Cloudflare DNS validation.
 - **Configuration** lives in the `quest-labs-config` Kubernetes Secret. It contains `Owner__Password`, `Owner__PatientKey`, and `ConnectionStrings__QuestLabs`. Preserve `Owner__PatientKey` with the database. The PVC stores ASP.NET Core session protection keys.
-- **MySQL** uses the `quest_labs` schema and the tables in `deploy/schema.sql`. The runtime user requires TLS and has scoped read/write grants on those tables. Include this schema in any backups you keep for the workspace.
+- **MySQL** uses the `quest_labs` schema and the tables in `deploy/schema.sql`. The runtime user has scoped read/write grants on those tables. The client verifies TLS against the Jarvis MySQL CA mounted from `quest-labs-mysql-ca`. Include this schema in any backups you keep for the workspace.
 - **Releases** are built from a committed revision on Jarvis. The deploy script imports the ARM64 image into Jarvis's K3s container runtime and waits for readiness. GitHub Actions independently checks the source build and Dockerfile.
 
 ~~~powershell

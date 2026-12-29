@@ -49,8 +49,12 @@ spec:
           env:
             - name: KeyDirectory
               value: /keys
+            - name: TMPDIR
+              value: /keys
             - name: Lan__CertificateDirectory
               value: /tls
+            - name: Logging__LogLevel__Microsoft.AspNetCore
+              value: Warning
           envFrom:
             - secretRef:
                 name: quest-labs-config
@@ -64,6 +68,9 @@ spec:
               mountPath: /keys
             - name: tls
               mountPath: /tls
+              readOnly: true
+            - name: mysql-ca
+              mountPath: /mysql-ca
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
@@ -90,6 +97,9 @@ spec:
         - name: tls
           secret:
             secretName: quest-labs-tls
+        - name: mysql-ca
+          configMap:
+            name: quest-labs-mysql-ca
 ---
 apiVersion: v1
 kind: Service
