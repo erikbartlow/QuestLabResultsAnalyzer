@@ -46,7 +46,7 @@ function buildSeries() {
             if (!series.has(key)) {
                 series.set(key, { name: result.name, unit: result.unit, points: [] });
             }
-            series.get(key).points.push({ date: report.collected, result });
+            series.get(key).points.push({ date: report.collected, result, report });
         }
     }
     return [...series.entries()].sort(([, a], [, b]) =>
@@ -97,6 +97,169 @@ function describePoint(point) {
         (result.flag ? ' · ' + (flagLabels[result.flag] || result.flag) : '');
 }
 
+const deltaFormatter = new Intl.NumberFormat(undefined, {
+    signDisplay: 'exceptZero', maximumSignificantDigits: 8
+});
+
+function pointDetails(point, previous) {
+    const { report, result } = point;
+    const details = element('dl');
+    const add = (label, value) => details.append(element('dt', label), element('dd', value));
+    add('Quest reference range', result.reference || 'Not listed');
+    add('Quest flag', result.flag ? flagLabels[result.flag] || result.flag : 'No flag');
+    if (report.fasting !== 'Unspecified') add('Fasting', report.fasting);
+    if (previous) {
+        const delta = result.number - previous.result.number;
+        add('Previous result', resultText(previous.result) + ' · ' + formatDate(previous.date));
+        add('Change', deltaFormatter.format(delta) + (result.unit ? ' ' + result.unit : ''));
+    }
+
+    const related = report.results.filter(other => other.panel === result.panel && other.name !== result.name)
+        .sort((a, b) => Number(Boolean(b.flag)) - Number(Boolean(a.flag)))
+        .slice(0, 4);
+    const content = [element('strong', resultText(result), 'point-value'),
+        element('p', formatDate(point.date) + ' · ' + result.panel, 'point-meta'), details];
+    if (related.length) {
+        const list = element('ul', undefined, 'related-results');
+        for (const other of related) {
+            const item = element('li');
+            const flag = other.flag ? ' · ' + (flagLabels[other.flag] || other.flag) : '';
+            item.append(element('span', other.name), element('span', resultText(other) + flag));
+            list.append(item);
+        }
+        content.push(element('p', 'Other results in this panel', 'related-heading'), list);
+    }
+    return content;
+}
+
+function createTrendTooltip() {
+    const tip = element('div', undefined, 'trend-tooltip panel');
+    tip.id = 'trend-point-tooltip';
+    tip.setAttribute('popover', 'manual');
+    tip.setAttribute('role', 'tooltip');
+    document.body.append(tip);
+    let active;
+    let pinned = false;
+    let dismissal;
+
+    function cancelDismissal() {
+        clearTimeout(dismissal);
+    }
+
+    function hide() {
+        cancelDismissal();
+        if (!active) return;
+        active.removeAttribute('aria-describedby');
+        active = undefined;
+        pinned = false;
+        tip.hidePopover();
+    }
+
+    function position() {
+        if (!active) return;
+        const point = active.getBoundingClientRect();
+        const plot = active.closest('.trend-plot').getBoundingClientRect();
+        if (point.bottom < 0 || point.top > innerHeight || point.right < plot.left || point.left > plot.right) {
+            hide();
+            return;
+        }
+        const { width, height } = tip.getBoundingClientRect();
+        const left = Math.min(innerWidth - width - 8, Math.max(8, point.x + point.width / 2 - width / 2));
+        const idealTop = point.bottom + height + 6 <= innerHeight - 8 ? point.bottom + 6 : point.top - height - 6;
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(8, idealTop) + 'px';
+    }
+
+    function show(button, getContent, pin = false) {
+        cancelDismissal();
+        if (active !== button) {
+            active?.removeAttribute('aria-describedby');
+            active = button;
+            pinned = false;
+            tip.replaceChildren(...getContent());
+            button.setAttribute('aria-describedby', tip.id);
+            if (!tip.matches(':popover-open')) tip.showPopover();
+        }
+        if (pin) pinned = true;
+        position();
+    }
+
+    function dismiss(button) {
+        cancelDismissal();
+        if (button && active === button && !pinned && !button.matches(':focus-visible'))
+            dismissal = setTimeout(hide, 160);
+    }
+
+    tip.addEventListener('pointerenter', cancelDismissal);
+    tip.addEventListener('pointerleave', () => dismiss(active));
+    document.addEventListener('pointerdown', event => {
+        if (active && !active.contains(event.target) && !tip.contains(event.target)) hide();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && active) {
+            hide();
+            event.preventDefault();
+        }
+    });
+    window.addEventListener('scroll', position, true);
+    window.addEventListener('resize', position);
+
+    return (button, getContent) => {
+        button.addEventListener('pointerenter', event => {
+            if (event.pointerType !== 'touch') show(button, getContent);
+        });
+        button.addEventListener('pointerleave', () => dismiss(button));
+        button.addEventListener('focus', () => {
+            if (button.matches(':focus-visible')) show(button, getContent);
+        });
+        button.addEventListener('blur', () => {
+            if (active === button) hide();
+        });
+        button.addEventListener('click', () => {
+            if (active === button && pinned) hide();
+            else show(button, getContent, true);
+        });
+    };
+}
+
+function addChartPoints(surface, canvas, points, bindTooltip) {
+    const buttons = [];
+    let previousExact;
+    let priorDate;
+    let comparison;
+    for (const [index, point] of points.entries()) {
+        if (point.date !== priorDate) {
+            priorDate = point.date;
+            comparison = previousExact;
+        }
+        const exact = point.result.number !== null && !point.result.comparator;
+        const previous = exact ? comparison : undefined;
+        if (exact) previousExact = point;
+        const button = element('button', undefined, 'trend-point');
+        button.type = 'button';
+        button.tabIndex = index === points.length - 1 ? 0 : -1;
+        button.setAttribute('aria-label', describePoint(point));
+        button.addEventListener('focus', () => {
+            for (const candidate of buttons) candidate.tabIndex = candidate === button ? 0 : -1;
+        });
+        button.addEventListener('keydown', event => {
+            const directions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: points.length - 1 };
+            if (!Object.hasOwn(directions, event.key)) return;
+            event.preventDefault();
+            buttons[Math.max(0, Math.min(points.length - 1, directions[event.key]))].focus();
+        });
+        bindTooltip(button, () => pointDetails(point, previous));
+        buttons.push(button);
+        surface.append(button);
+    }
+    return () => {
+        for (const [index, marker] of drawChart(canvas, points).entries()) {
+            buttons[index].style.left = marker.x + 'px';
+            buttons[index].style.top = marker.y + 'px';
+        }
+    };
+}
+
 async function loadTrends() {
     if (!await fetchReports()) return;
     const state = find('trend-state');
@@ -106,6 +269,7 @@ async function loadTrends() {
         return;
     }
     const charts = find('trend-charts');
+    const bindTooltip = createTrendTooltip();
     const redraw = new Map();
     const observer = new ResizeObserver(items => items.forEach(item => redraw.get(item.target)()));
     for (const [key, record] of entries) {
@@ -121,24 +285,16 @@ async function loadTrends() {
         const reading = element('p', describePoint(record.points[0]), 'trend-reading');
         reading.setAttribute('aria-hidden', 'true');
         const plot = element('div', undefined, 'trend-plot');
-        plot.append(canvas);
+        const surface = element('div', undefined, 'trend-surface');
+        surface.append(canvas);
+        plot.append(surface);
         card.append(title, plot, reading);
         charts.append(card);
 
         const points = [...record.points].reverse();
-        canvas.style.minWidth = (100 + 25 * points.length) + 'px';
-        let positions = [];
-        redraw.set(canvas, () => { positions = drawChart(canvas, points); });
+        surface.style.minWidth = (100 + 25 * points.length) + 'px';
+        redraw.set(canvas, addChartPoints(surface, canvas, points, bindTooltip));
         observer.observe(canvas);
-        canvas.addEventListener('pointermove', event => {
-            const { offsetX, offsetY } = event;
-            const nearest = positions.reduce((best, marker) => {
-                const distance = Math.hypot(marker.x - offsetX, marker.y - offsetY);
-                return distance < best.distance ? { marker, distance } : best;
-            }, { distance: Infinity });
-            if (nearest.marker) reading.textContent = describePoint(nearest.marker.point);
-        });
-        canvas.addEventListener('pointerleave', () => { reading.textContent = describePoint(record.points[0]); });
     }
     state.hidden = true;
     const revealChart = () => {
