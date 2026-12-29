@@ -60,7 +60,7 @@ internal sealed partial class QuestPdfReader(byte[] patientSecret)
             {
                 var left = ReadText(row, 50, 277).TrimStart('▲', '△', '⚠', '!', ' ');
                 var value = ReadText(row.Where(letter => X(letter) + Width(letter) < 364), 279, 363);
-                var reference = ReadText(row, 365, 580);
+                var reference = ReadText(row, 363, 580);
                 if (left.Equals("Analyte", StringComparison.OrdinalIgnoreCase) &&
                     value.Equals("Value", StringComparison.OrdinalIgnoreCase))
                 {
@@ -136,7 +136,7 @@ internal sealed partial class QuestPdfReader(byte[] patientSecret)
         return results;
     }
 
-    private static (string Range, string Unit) SplitReference(string text)
+    internal static (string Range, string Unit) SplitReference(string text)
     {
         const string prefix = "Reference Range:";
         if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))

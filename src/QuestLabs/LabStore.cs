@@ -143,9 +143,14 @@ internal sealed class LabStore(string connectionString)
                     reader.GetString(3), results));
                 previousId = id;
             }
+            var unit = reader.GetString(9);
+            var reference = reader.GetString(10);
+            // Older imports could clip the first letter of this label at the column boundary.
+            if (reference.Length == 0 && unit.StartsWith("eference Range:", StringComparison.OrdinalIgnoreCase))
+                (reference, unit) = QuestPdfReader.SplitReference("R" + unit);
             results.Add(new(reader.GetString(4), reader.GetString(5), reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetDecimal(7), reader.GetString(8),
-                reader.GetString(9), reader.GetString(10), reader.GetString(11), reader.GetInt32(12)));
+                unit, reference, reader.GetString(11), reader.GetInt32(12)));
         }
         return reports;
     }

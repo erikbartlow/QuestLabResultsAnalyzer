@@ -113,7 +113,7 @@ async function loadTrends() {
         card.id = chartId(key);
         card.tabIndex = -1;
         const title = element('h2', record.name);
-        if (record.unit) title.append(element('span', record.unit));
+        if (record.unit) title.append(element('span', ' ' + record.unit));
         const canvas = element('canvas');
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', record.name + ' with collection dates on the horizontal axis. ' +
@@ -141,11 +141,16 @@ async function loadTrends() {
         canvas.addEventListener('pointerleave', () => { reading.textContent = describePoint(record.points[0]); });
     }
     state.hidden = true;
-    if (location.hash) {
-        const target = [...charts.children].find(card => '#' + encodeURIComponent(card.id) === location.hash);
-        target?.scrollIntoView();
-        target?.focus({ preventScroll: true });
-    }
+    const revealChart = () => {
+        charts.querySelector('[data-selected]')?.removeAttribute('data-selected');
+        const target = document.getElementById(location.hash.slice(1));
+        if (!target || target.parentElement !== charts) return;
+        target.dataset.selected = '';
+        target.scrollIntoView();
+        target.focus({ preventScroll: true });
+    };
+    window.addEventListener('hashchange', revealChart);
+    revealChart();
 }
 
 function drawChart(canvas, points) {

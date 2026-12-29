@@ -89,7 +89,7 @@ input::placeholder { color: var(--muted); }
 .trends-title { font-size: clamp(2.5rem, 4vw, 3.75rem); margin: 0 0 24px; }
 .trend-charts { display: grid; gap: 16px; }
 .trend-card { min-width: 0; padding: 16px 19px; scroll-margin-top: 16px; }
-.trend-card:target { border-color: var(--cyan); }
+.trend-card[data-selected] { border-color: var(--cyan); }
 .trend-card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 10px; }
 .trend-card h2 span { margin-left: 9px; color: var(--muted); font-size: .85rem; font-weight: 400; }
 .trend-plot { overflow-x: auto; }
